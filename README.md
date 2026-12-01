@@ -2,6 +2,30 @@
 
 A comprehensive implementation of the N-back cognitive task built with PsychoPy for research in working memory and cognitive neuroscience.
 
+## N-back Task – Extended Version
+
+This repository is a modified fork of the original N-back task developed by TH3PL4Y3R1.
+
+The original project is distributed under the MIT License. The original copyright notice and license terms have been retained.
+
+Modifications and Additions
+
+This version includes additional functionality and modifications, including:
+
+0-back task implementation
+
+Configurable resting baseline duration
+
+LabRecorder integration through Remote Control Socket (RCS)
+
+Lab Streaming Layer (LSL) event markers
+
+Updated experiment configuration and launcher workflow
+
+GUI and instruction improvements
+
+Original repository: https://github.com/TH3PL4Y3R1/n_back
+
 ## What is the N-back Task?
 
 The N-back task is a well-established cognitive paradigm used to assess and train working memory. Participants are presented with a sequence of stimuli (letters in this implementation) and must identify when the current stimulus matches the one presented N trials ago. For example, in a 2-back task, participants press a key when the current letter matches the letter shown 2 trials earlier.
@@ -192,7 +216,7 @@ python nback_task.py --participant P001 --soa-ms 1800 --target-rate 0.4
 - `--n-back` (int): N-back level (0, 1, 2, or 3). Default: `2`
 - `--blocks` (int): Number of blocks in main task. Default: `3`
 - `--trials` (int): Trials per block. Default: `60`
-- `--trials` (float): "Resting baseline duration in seconds. Default: `60`
+- `--baseline-duration` (float): "Resting baseline duration in seconds. Default: `60`
 
 ### Practice Phase
 
