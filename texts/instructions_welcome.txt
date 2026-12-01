@@ -1,4 +1,8 @@
 Welcome to the {{N}}-back task.
-You will see a stream of letters. Press SPACE when the current letter matches the one from {{N}} trial(s) before.
+You will see a stream of letters.
+
+For 0-back tasks, press SPACE when the current letter is "X".
+For 1-, 2-, or 3-back tasks, press SPACE when the current letter matches the one from {{N}} trial(s) before.
+
 If it does not match, do not press any key.
 Respond as quickly and accurately as possible.

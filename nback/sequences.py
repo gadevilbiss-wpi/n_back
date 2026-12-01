@@ -195,6 +195,64 @@ def generate_sequence(n_back: int, n_trials: int, *,
     tolerance = 1
     desired_targets = round(target_rate * n_trials)
 
+        # Special handling for 0-back
+    if n_back == 0:
+        target_letter = "X"
+
+        for _attempt in range(max_attempts):
+            target_indices = _sample_target_indices(
+                0, n_trials, desired_targets, max_consec_targets
+            )
+
+            if target_indices is None:
+                continue
+
+            target_set = set(target_indices)
+            seq = []
+            freqs: Dict[str, int] = {c: 0 for c in LETTERS}
+
+            for i in range(n_trials):
+                if i in target_set:
+                    letter = target_letter
+                else:
+                    candidates = [c for c in LETTERS if c != target_letter]
+
+                    # Enforce the identical-letter run limit
+                    candidates = [
+                        c for c in candidates
+                        if _valid_run_limit(seq, c, max_identical_run)
+                    ]
+
+                    if not candidates:
+                        break
+
+                    letter = _choose_letter(
+                        candidates, freqs,
+                        soft_balance=soft_balance_initial
+                    )
+
+                seq.append(letter)
+                freqs[letter] = freqs.get(letter, 0) + 1
+
+            # Retry if sequence could not be completed
+            if len(seq) != n_trials:
+                continue
+
+            # Build the 0-back trial plan
+            plans = [
+                TrialPlan(
+                    stimulus=seq[i],
+                    is_target=int(seq[i] == target_letter),
+                    lure_type="none",
+                    iti_ms=int(fixed_iti_ms),
+                )
+                for i in range(n_trials)
+            ]
+
+            return plans
+
+        raise RuntimeError("Could not generate a valid 0-back sequence.")
+    
     for _attempt in range(1, max_attempts + 1):
         seq: List[str] = []
         is_target_flags: List[int] = []

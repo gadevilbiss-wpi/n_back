@@ -189,9 +189,10 @@ python nback_task.py --participant P001 --soa-ms 1800 --target-rate 0.4
 
 ### Core Task Parameters
 
-- `--n-back` (int): N-back level (1, 2, or 3). Default: `2`
+- `--n-back` (int): N-back level (0, 1, 2, or 3). Default: `2`
 - `--blocks` (int): Number of blocks in main task. Default: `3`
 - `--trials` (int): Trials per block. Default: `60`
+- `--trials` (float): "Resting baseline duration in seconds. Default: `60`
 
 ### Practice Phase
 

@@ -20,6 +20,7 @@ import json
 from typing import List, Dict, Optional, Tuple
 from datetime import datetime
 
+from nback.labrecorder import send_command, select_all_streams, start_recording, stop_recording
 from psychopy import core, visual, event
 try:
     from psychopy.hardware import keyboard as hw_keyboard
@@ -38,6 +39,9 @@ from nback.markers import (
     MARK_RESPONSE_REGISTERED,
     MARK_BLOCK_END,
     MARK_THANK_YOU,
+    MARK_BASELINE_START,
+    MARK_BASELINE_END,
+    initialize_marker_stream,
     send_marker,
 )
 from nback.sequences import (
@@ -344,6 +348,93 @@ def show_break(win: visual.Window, block_idx: int, acc: float, mean_rt: Optional
         if KEY_PROCEED in keys:
             break
 
+# Rest period implementation
+
+def show_rest_baseline(win: visual.Window, duration: float = 60.0) -> None:
+    """Run a x-second resting baseline with a central fixation cross."""
+
+    initialize_marker_stream()
+
+    # Participant instructions
+    msg = (
+        "Resting Baseline\n\n"
+        "Please relax and remain still.\n"
+        "Keep your eyes open and look at the fixation cross.\n\n"
+        "Press ENTER/RETURN when you are ready."
+    )
+
+    stim = _make_autosized_text(win, msg, align="center")
+    stim.draw()
+    win.flip()
+
+    event.clearEvents()
+
+    # Wait for participant to begin or quit
+    while True:
+        keys = event.waitKeys(keyList=[KEY_PROCEED, KEY_QUIT])
+
+        if KEY_QUIT in keys:
+            graceful_quit(None, None, [], win, abort=True)
+
+        if KEY_PROCEED in keys:
+            break
+
+    # Refresh LabRecorder's available streams
+    send_command("update")
+
+    # Select all available LSL streams
+    select_all_streams()
+
+    # Start LabRecorder before baseline onset
+    try:
+        start_recording()
+        print("LabRecorder start command sent.")
+        
+        # Allow LabRecorder time to initialize recording
+        core.wait(1.0)
+    except Exception as exc:
+        print(f"LabRecorder error: {exc}")
+        raise
+
+    # Prepare fixation cross
+    _ensure_stims(win)
+
+    baseline_clock = core.Clock()
+
+    # Draw fixation and synchronize baseline onset to screen refresh
+    _draw_fixation(win)
+
+    win.callOnFlip(baseline_clock.reset)
+    win.callOnFlip(
+        send_marker,
+        MARK_BASELINE_START,
+        {"event": "baseline_start"}
+    )
+
+    win.flip()
+
+    # Maintain fixation for 60 seconds
+    while baseline_clock.getTime() < duration:
+
+        # Allow participant to abort
+        keys = event.getKeys(keyList=[KEY_QUIT])
+
+        if KEY_QUIT in keys:
+            graceful_quit(None, None, [], win, abort=True)
+
+        _draw_fixation(win)
+        win.flip()
+
+    # Synchronize baseline end marker to a screen refresh
+    _draw_fixation(win)
+
+    win.callOnFlip(
+        send_marker,
+        MARK_BASELINE_END,
+        {"event": "baseline_end"}
+    )
+
+    win.flip()
 
 def show_thanks(win: visual.Window) -> None:
     """Display final thank-you screen and emit completion marker."""
@@ -415,11 +506,28 @@ def run_practice(win: visual.Window, n_back: int, practice_trials: int) -> Tuple
 
 def show_task_headsup(win: visual.Window, n_back: int) -> None:
     """Heads-up screen before the main task; waits for ENTER or ESC."""
-    base = _load_text(INSTR_TASK_FILE, "Main task is about to begin. Press ENTER/RETURN to start the task.")
-    txt = base.replace("{{N}}", str(n_back)) + "\n\n(Press ENTER/RETURN to start the task)"
+
+    if n_back == 0:
+        txt = (
+            "0-back task\n\n"
+            "Press SPACE whenever the letter X appears on the screen.\n"
+            "Do not press SPACE for any other letter.\n\n"
+            "(Press ENTER/RETURN to start the task)"
+        )
+    else:
+        base = _load_text(
+            INSTR_TASK_FILE,
+            "Main task is about to begin. Press ENTER/RETURN to start the task."
+        )
+        txt = base.replace("{{N}}", str(n_back)) + (
+            "\n\n(Press ENTER/RETURN to start the task)"
+        )
+
     stim = _make_autosized_text(win, txt, align='center')
-    stim.draw(); win.flip()
+    stim.draw()
+    win.flip()
     event.clearEvents()
+
     while True:
         keys = event.waitKeys(keyList=[KEY_PROCEED, KEY_QUIT])
         if KEY_QUIT in keys:
@@ -628,6 +736,12 @@ def graceful_quit(writer: Optional[csv.DictWriter], f: Optional[object], rows: L
     global ABORT_WITHOUT_SAVE
     ABORT_WITHOUT_SAVE = ABORT_WITHOUT_SAVE or abort
 
+    # Stop LabRecorder when aborting the experiment
+    try:
+        stop_recording()
+    except Exception as exc:
+        print(f"Warning: Could not stop LabRecorder: {exc}")
+
     # Only save when not aborting
     if not ABORT_WITHOUT_SAVE:
         try:
@@ -679,7 +793,7 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     parser = argparse.ArgumentParser(description="PsychoPy N-back Task")
     parser.add_argument("--participant", "-p", default="anon", help="Participant ID")
-    parser.add_argument("--n-back", type=int, default=N_BACK_DEFAULT, help="N for N-back (1, 2, 3)")
+    parser.add_argument("--n-back", type=int, default=N_BACK_DEFAULT, help="N for N-back (0, 1, 2, 3)")
     parser.add_argument("--blocks", type=int, default=N_BLOCKS, help="Number of blocks")
     parser.add_argument("--trials", type=int, default=TRIALS_PER_BLOCK, help="Trials per block")
     parser.add_argument("--no-practice", action="store_true", help="Skip practice")
@@ -696,6 +810,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument("--list-screens", action="store_true", help="List detected screens and exit.")
     parser.add_argument("--kb-backend", choices=["ptb", "event"], default="event", help="Keyboard backend: 'ptb' (hardware; low-latency) or 'event' (fallback)")
     parser.add_argument("--soa-ms", type=int, default=SOA_MS_DEFAULT, help="Constant stimulus onset asynchrony (ms). Default: 2500")
+    # Rest Period Arguement
+    parser.add_argument("--baseline-duration", type=float, default=60.0, help="Resting baseline duration in seconds (default: 60)")
     args = parser.parse_args(argv)
 
     # Optional screen enumeration (no window creation yet)
@@ -738,7 +854,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             print("Done. Use --screen INDEX to select a screen.")
         return 0
 
-    n_back = max(1, min(3, int(args.n_back)))
+    n_back = max(0, min(3, int(args.n_back)))
     n_blocks = int(args.blocks)
     trials_per_block = int(args.trials)
     CURRENT_PARTICIPANT = safe_filename(str(args.participant)) or "anon"
@@ -770,11 +886,16 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     # Configure window
     fullscr = not bool(args.windowed)
-    win_kwargs = dict(size=(1280, 720), color=BACKGROUND_COLOR, units="height", fullscr=fullscr, allowGUI=False)
+    win_kwargs = dict(size=(1280, 720), color="black", units="height", fullscr=fullscr, allowGUI=False)
     if args.screen is not None:
         # PsychoPy uses pyglet screen indices; user supplies int
         win_kwargs["screen"] = int(args.screen)
     win = visual.Window(**win_kwargs)
+
+    # Initialize LSL marker stream early
+    initialize_marker_stream()
+    print("LSL marker stream initialized.")
+
     try:
         win.mouseVisible = False
     except Exception:
@@ -796,10 +917,11 @@ def main(argv: Optional[List[str]] = None) -> int:
     else:
         print("Warning: Could not detect display refresh rate; proceeding without it.")
 
-    # Consent -> Instructions -> Practice heads up
     show_consent(win)
     show_instructions(win, n_back)
-    show_practice_headsup(win)
+
+    if not args.no_practice:
+        show_practice_headsup(win)
 
     # Prepare CSV
     fieldnames = [
@@ -863,6 +985,9 @@ def main(argv: Optional[List[str]] = None) -> int:
             # If failed, re-show very brief reminder before repeating
             show_practice_headsup(win)
 
+    # Resting baseline
+    show_rest_baseline(win, args.baseline_duration)
+
     # Heads-up before main task
     show_task_headsup(win, n_back)
 
@@ -899,6 +1024,8 @@ def main(argv: Optional[List[str]] = None) -> int:
         if b < n_blocks:
             show_break(win, b, acc, mean_rt)
 
+    stop_recording()
+    
     # Finish
     show_thanks(win)
     # Require explicit save/exit confirmation (ENTER) and avoid ESC here

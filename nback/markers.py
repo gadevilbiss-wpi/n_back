@@ -13,7 +13,7 @@ from typing import Optional
 from psychopy import core
 
 # Toggle markers here
-ENABLE_MARKERS = False
+ENABLE_MARKERS = True
 
 # Marker codes
 MARK_CONSENT_SHOWN = 10
@@ -25,18 +25,20 @@ MARK_STIM_LURE_N_MINUS_1 = 43
 MARK_STIM_LURE_N_PLUS_1 = 44
 MARK_RESPONSE_REGISTERED = 50
 MARK_BLOCK_END = 70
+MARK_BASELINE_START = 80
+MARK_BASELINE_END = 81
 MARK_THANK_YOU = 90
 
 # -- Optional integration stubs (commented) --
-# _lsl_outlet = None
-# def _get_lsl_outlet():
-#     global _lsl_outlet
-#     if _lsl_outlet is None:
-#         from pylsl import StreamInfo, StreamOutlet
-#         info = StreamInfo(name='Markers', type='Markers', channel_count=1,
-#                           nominal_srate=0, channel_format='int32', source_id='nback-markers')
-#         _lsl_outlet = StreamOutlet(info)
-#     return _lsl_outlet
+_lsl_outlet = None
+def _get_lsl_outlet():
+    global _lsl_outlet
+    if _lsl_outlet is None:
+        from pylsl import StreamInfo, StreamOutlet
+        info = StreamInfo(name='Markers', type='Markers', channel_count=1,
+                          nominal_srate=0, channel_format='int32', source_id='nback-markers')
+        _lsl_outlet = StreamOutlet(info)
+    return _lsl_outlet
 
 # _serial_port = None
 # def _get_serial_port():
@@ -54,6 +56,9 @@ MARK_THANK_YOU = 90
 #         _parallel_port = parallel.ParallelPort(address=0x0378)
 #     return _parallel_port
 
+def initialize_marker_stream() -> None:
+    """Initialize the LSL marker outlet without sending a marker."""
+    _get_lsl_outlet()
 
 def send_marker(code: int, info: Optional[dict] = None) -> None:
     """Send a marker code via the configured backend if enabled.
@@ -65,8 +70,8 @@ def send_marker(code: int, info: Optional[dict] = None) -> None:
     if not ENABLE_MARKERS:
         return
     # --- LSL send ---
-    # outlet = _get_lsl_outlet()
-    # outlet.push_sample([int(code)])
+    outlet = _get_lsl_outlet()
+    outlet.push_sample([int(code)])
 
     # --- Serial send ---
     # ser = _get_serial_port()
@@ -77,3 +82,9 @@ def send_marker(code: int, info: Optional[dict] = None) -> None:
     # p.setData(int(code) & 0xFF)
     # core.wait(0.005)
     # p.setData(0)
+
+def initialize_marker_stream() -> None:
+    """Initialize the LSL marker outlet without sending a marker."""
+
+    if ENABLE_MARKERS:
+        _get_lsl_outlet()
